@@ -49,9 +49,17 @@ final class TestSupport
         private final ByteArrayOutputStream buffer;
 
         GameHarness() throws Exception {
+            this(new java.util.Random());
+        }
+
+        GameHarness(long seed) throws Exception {
+            this(new java.util.Random(seed));
+        }
+
+        private GameHarness(java.util.Random random) throws Exception {
             buffer = new ByteArrayOutputStream();
             out = new PrintStream(buffer, true, "UTF-8");
-            game = new Game(new ByteArrayInputStream(new byte[0]), out);
+            game = new Game(new ByteArrayInputStream(new byte[0]), out, random);
         }
 
         boolean execute(String commandWord) {
