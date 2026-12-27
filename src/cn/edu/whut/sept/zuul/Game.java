@@ -90,6 +90,11 @@ public class Game
         // office 只有向西的出口回到 lab
         office.setExit("west", lab);
 
+        // 向房间中放置物品：不同房间可以放置任意数量的物品
+        outside.addItem(new Item("book", "an old, dusty book bound in grey leather", 3));
+        lab.addItem(new Item("laptop", "a heavy but sturdy laptop", 8));
+        lab.addItem(new Item("notebook", "a small lined notebook", 2));
+
         currentRoom = outside;  // start game outside
     }
 
@@ -104,6 +109,7 @@ public class Game
         registerCommand("go", new GoCommand());
         registerCommand("quit", new QuitCommand());
         registerCommand("help", new HelpCommand());
+        registerCommand("look", new LookCommand());
     }
 
     /**
@@ -198,6 +204,14 @@ public class Game
         out.println("Your command words are:");
         // 命令列表由解析器委托 CommandWords 生成，避免帮助文本与合法命令表脱节
         out.println(parser.getCommandList());
+    }
+
+    /**
+     * 执行look指令，重新输出当前房间的描述、出口和物品信息。
+     */
+    void look()
+    {
+        out.println(currentRoom.getLongDescription());
     }
 
     /**
