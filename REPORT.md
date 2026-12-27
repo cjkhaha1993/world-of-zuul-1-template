@@ -1,6 +1,6 @@
 # 软件工程实践一实训报告：World of Zuul 代码规范、重构与功能扩充
 
-> 姓名：________　学号：________
+> 姓名：程继凯　学号：1024003712
 
 - 个人仓库：<https://github.com/cjkhaha1993/world-of-zuul-1-template>
 - 开发语言：Java 8（JDK 1.8）
