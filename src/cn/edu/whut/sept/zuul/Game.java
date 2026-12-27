@@ -28,8 +28,8 @@ public class Game
     /** 游戏信息输出流；默认是标准输出，测试时可注入其他打印流. */
     private final PrintStream out;
 
-    /** 玩家当前所在的房间，也是游戏状态的核心数据之一. */
-    private Room currentRoom;
+    /** 玩家对象，保存玩家当前位置、随身物品和负重上限等状态. */
+    private Player player;
 
     /** 玩家走过的房间历史栈，栈顶为上一个所在房间，供 back 命令逐层回退. */
     private final Deque<Room> roomHistory = new ArrayDeque<>();
@@ -60,7 +60,7 @@ public class Game
     }
 
     /**
-     * 创建所有房间对象并连接其出口用以构建迷宫.
+     * 创建所有房间对象并连接其出口用以构建迷宫，同时创建玩家对象.
      *
      * <p>地图包含 5 个房间：outside（起点）、theater、pub、lab、office。
      * 各房间之间通过对称的出口连接，保证玩家可以沿原路返回。</p>
@@ -100,7 +100,18 @@ public class Game
         lab.addItem(new Item("laptop", "a heavy but sturdy laptop", 8));
         lab.addItem(new Item("notebook", "a small lined notebook", 2));
 
-        currentRoom = outside;  // start game outside
+        // 创建玩家对象并设置起点房间
+        player = new Player("Explorer", outside);
+    }
+
+    /**
+     * 获取当前玩家对象，供命令处理器及单元测试访问玩家状态。
+     *
+     * @return 当前玩家对象
+     */
+    Player getPlayer()
+    {
+        return player;
     }
 
     /**
@@ -164,7 +175,7 @@ public class Game
         out.println("Type 'help' if you need help.");
         out.println();
         // 输出初始房间描述及出口信息
-        out.println(currentRoom.getLongDescription());
+        out.println(player.getCurrentRoom().getLongDescription());
     }
 
     /**
@@ -217,7 +228,7 @@ public class Game
      */
     void look()
     {
-        out.println(currentRoom.getLongDescription());
+        out.println(player.getCurrentRoom().getLongDescription());
     }
 
     /**
@@ -239,16 +250,17 @@ public class Game
 
         // Try to leave current room.
         // 查询当前房间在该方向上是否存在出口
+        Room currentRoom = player.getCurrentRoom();
         Room nextRoom = currentRoom.getExit(direction);
 
         if (nextRoom == null) {
             out.println("There is no door!");
         }
         else {
-            // 移动成功：把移动前的房间压入历史栈，再更新当前位置并输出新房间描述
+            // 移动成功：把移动前的房间压入历史栈，再更新玩家位置并输出新房间描述
             roomHistory.push(currentRoom);
-            currentRoom = nextRoom;
-            out.println(currentRoom.getLongDescription());
+            player.moveTo(nextRoom);
+            out.println(player.getCurrentRoom().getLongDescription());
         }
     }
 
@@ -270,9 +282,9 @@ public class Game
             out.println("You are at the start of your journey. You cannot go back.");
             return;
         }
-        // 弹出上一个房间并恢复为该房间
-        currentRoom = roomHistory.pop();
-        out.println(currentRoom.getLongDescription());
+        // 弹出上一个房间并将玩家移动回该房间
+        player.moveTo(roomHistory.pop());
+        out.println(player.getCurrentRoom().getLongDescription());
     }
 
     /**
