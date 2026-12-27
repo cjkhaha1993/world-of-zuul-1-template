@@ -15,11 +15,17 @@ package cn.edu.whut.sept.zuul;
 
 public class Game
 {
+    /** 输入解析器，负责读取用户输入并生成命令对象. */
     private Parser parser;
+
+    /** 玩家当前所在的房间，也是游戏状态的核心数据之一. */
     private Room currentRoom;
 
     /**
      * 创建游戏并初始化内部数据和解析器.
+     *
+     * <p>构造过程依次完成：构建房间地图、创建输入解析器。游戏状态准备完毕后，
+     * 由外部调用 {@link #play()} 启动主循环。</p>
      */
     public Game()
     {
@@ -29,6 +35,9 @@ public class Game
 
     /**
      * 创建所有房间对象并连接其出口用以构建迷宫.
+     *
+     * <p>地图包含 5 个房间：outside（起点）、theater、pub、lab、office。
+     * 各房间之间通过对称的出口连接，保证玩家可以沿原路返回。</p>
      */
     private void createRooms()
     {
@@ -42,17 +51,22 @@ public class Game
         office = new Room("in the computing admin office");
 
         // initialise room exits
+        // 起点 outside 分别向东、南、西连接 theater、lab、pub
         outside.setExit("east", theater);
         outside.setExit("south", lab);
         outside.setExit("west", pub);
 
+        // theater 只有向西的出口回到 outside
         theater.setExit("west", outside);
 
+        // pub 只有向东的出口回到 outside
         pub.setExit("east", outside);
 
+        // lab 向北回到 outside，向东通往 office
         lab.setExit("north", outside);
         lab.setExit("east", office);
 
+        // office 只有向西的出口回到 lab
         office.setExit("west", lab);
 
         currentRoom = outside;  // start game outside
@@ -60,6 +74,9 @@ public class Game
 
     /**
      *  游戏主控循环，直到用户输入退出命令后结束整个程序.
+     *
+     * <p>启动时先打印欢迎信息和初始房间描述，随后循环执行：
+     * 读取命令 → 处理命令 → 判断是否结束。</p>
      */
     public void play()
     {
@@ -78,6 +95,8 @@ public class Game
 
     /**
      * 向用户输出欢迎信息.
+     *
+     * <p>欢迎信息之后会立即输出玩家初始所在房间的完整描述。</p>
      */
     private void printWelcome()
     {
@@ -86,11 +105,16 @@ public class Game
         System.out.println("World of Zuul is a new, incredibly boring adventure game.");
         System.out.println("Type 'help' if you need help.");
         System.out.println();
+        // 输出初始房间描述及出口信息
         System.out.println(currentRoom.getLongDescription());
     }
 
     /**
      * 执行用户输入的游戏指令.
+     *
+     * <p>当前实现通过一系列 {@code if-else} 分支按命令字分派到不同处理方法；
+     * 若命令对象本身无法识别，则直接输出提示并返回 {@code false}。</p>
+     *
      * @param command 待处理的游戏指令，由解析器从用户输入内容生成.
      * @return 如果执行的是游戏结束指令，则返回true，否则返回false.
      */
@@ -98,12 +122,14 @@ public class Game
     {
         boolean wantToQuit = false;
 
+        // 命令字为 null 表示解析器未能识别该命令
         if(command.isUnknown()) {
             System.out.println("I don't know what you mean...");
             return false;
         }
 
         String commandWord = command.getCommandWord();
+        // 按命令字分派到对应的命令处理方法
         if (commandWord.equals("help")) {
             printHelp();
         }
@@ -129,15 +155,19 @@ public class Game
         System.out.println("around at the university.");
         System.out.println();
         System.out.println("Your command words are:");
+        // 命令列表由解析器委托 CommandWords 统一输出，避免帮助文本与合法命令表脱节
         parser.showCommands();
     }
 
     /**
      * 执行go指令，向房间的指定方向出口移动，如果该出口连接了另一个房间，则会进入该房间，
      * 否则打印输出错误提示信息.
+     *
+     * @param command go 命令对象，其第二个单词应为要前往的方向
      */
     private void goRoom(Command command)
     {
+        // 缺少第二个单词时无法确定移动方向
         if(!command.hasSecondWord()) {
             // if there is no second word, we don't know where to go...
             System.out.println("Go where?");
@@ -147,12 +177,14 @@ public class Game
         String direction = command.getSecondWord();
 
         // Try to leave current room.
+        // 查询当前房间在该方向上是否存在出口
         Room nextRoom = currentRoom.getExit(direction);
 
         if (nextRoom == null) {
             System.out.println("There is no door!");
         }
         else {
+            // 移动成功：更新当前位置并输出新房间的描述
             currentRoom = nextRoom;
             System.out.println(currentRoom.getLongDescription());
         }
@@ -160,11 +192,14 @@ public class Game
 
     /**
      * 执行Quit指令，用户退出游戏。如果用户在命令中输入了其他参数，则进一步询问用户是否真的退出.
+     *
+     * @param command quit 命令对象
      * @return 如果游戏需要退出则返回true，否则返回false.
      */
     private boolean quit(Command command)
     {
         if(command.hasSecondWord()) {
+            // quit 后带有多余参数时视为无效指令，不退出游戏
             System.out.println("Quit what?");
             return false;
         }
