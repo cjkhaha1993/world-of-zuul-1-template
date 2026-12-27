@@ -16,9 +16,13 @@ package cn.edu.whut.sept.zuul;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
 
 public class Game
 {
@@ -28,8 +32,14 @@ public class Game
     /** 游戏信息输出流；默认是标准输出，测试时可注入其他打印流. */
     private final PrintStream out;
 
+    /** 随机数生成器，用于随机放置魔法饼干等随机事件. */
+    private final Random random;
+
     /** 玩家对象，保存玩家当前位置、随身物品和负重上限等状态. */
     private Player player;
+
+    /** 游戏中所有房间的列表，便于随机选择目标房间. */
+    private final List<Room> rooms = new ArrayList<>();
 
     /** 玩家走过的房间历史栈，栈顶为上一个所在房间，供 back 命令逐层回退. */
     private final Deque<Room> roomHistory = new ArrayDeque<>();
@@ -42,7 +52,7 @@ public class Game
      */
     public Game()
     {
-        this(System.in, System.out);
+        this(System.in, System.out, new Random());
     }
 
     /**
@@ -53,14 +63,27 @@ public class Game
      */
     Game(InputStream input, PrintStream out)
     {
+        this(input, out, new Random());
+    }
+
+    /**
+     * 使用指定的输入输出流和随机数生成器创建游戏。
+     *
+     * @param input 用户命令输入流
+     * @param out 游戏信息输出流
+     * @param random 随机数生成器，不能为 {@code null}
+     */
+    Game(InputStream input, PrintStream out, Random random)
+    {
         this.out = out;
+        this.random = Objects.requireNonNull(random, "random must not be null");
         createRooms();
         parser = new Parser(input, out);
         createCommandHandlers();
     }
 
     /**
-     * 创建所有房间对象并连接其出口用以构建迷宫，同时创建玩家对象.
+     * 创建所有房间对象并连接其出口用以构建迷宫，创建玩家对象并随机放置魔法饼干.
      *
      * <p>地图包含 5 个房间：outside（起点）、theater、pub、lab、office。
      * 各房间之间通过对称的出口连接，保证玩家可以沿原路返回。</p>
@@ -75,6 +98,12 @@ public class Game
         pub = new Room("in the campus pub");
         lab = new Room("in a computing lab");
         office = new Room("in the computing admin office");
+
+        rooms.add(outside);
+        rooms.add(theater);
+        rooms.add(pub);
+        rooms.add(lab);
+        rooms.add(office);
 
         // initialise room exits
         // 起点 outside 分别向东、南、西连接 theater、lab、pub
@@ -99,9 +128,27 @@ public class Game
         outside.addItem(new Item("book", "an old, dusty book bound in grey leather", 3));
         lab.addItem(new Item("laptop", "a heavy but sturdy laptop", 8));
         lab.addItem(new Item("notebook", "a small lined notebook", 2));
+        office.addItem(new Item("cabinet", "a locked filing cabinet that cannot be moved", 30, false));
 
         // 创建玩家对象并设置起点房间
         player = new Player("Explorer", outside);
+
+        // 在随机一个房间中放置魔法饼干
+        placeMagicCookie();
+    }
+
+    /**
+     * 在随机选定的房间中放置一块魔法饼干。
+     */
+    private void placeMagicCookie()
+    {
+        if (rooms.isEmpty()) {
+            return;
+        }
+        Room target = rooms.get(random.nextInt(rooms.size()));
+        target.addItem(new Item("cookie",
+                "a magic cookie that looks delicious and increases your carrying capacity",
+                1, true, true));
     }
 
     /**
@@ -112,6 +159,16 @@ public class Game
     Player getPlayer()
     {
         return player;
+    }
+
+    /**
+     * 获取游戏中所有房间的列表副本，供测试和随机事件使用。
+     *
+     * @return 房间列表副本
+     */
+    List<Room> getRooms()
+    {
+        return new ArrayList<>(rooms);
     }
 
     /**
@@ -127,6 +184,10 @@ public class Game
         registerCommand("help", new HelpCommand());
         registerCommand("look", new LookCommand());
         registerCommand("back", new BackCommand());
+        registerCommand("take", new TakeCommand());
+        registerCommand("drop", new DropCommand());
+        registerCommand("items", new ItemsCommand());
+        registerCommand("eat", new EatCommand());
     }
 
     /**
@@ -229,6 +290,145 @@ public class Game
     void look()
     {
         out.println(player.getCurrentRoom().getLongDescription());
+    }
+
+    /**
+     * 执行take指令，从当前房间拾取指定名称的物品放入玩家背包。
+     *
+     * <p>依次检查：命令是否带物品名称、房间中是否存在该物品、物品是否可拾取、
+     * 玩家携带后是否超重；全部通过后才把物品从房间移入玩家背包。</p>
+     *
+     * @param command take 命令对象，第二个单词为物品名称
+     */
+    void takeItem(Command command)
+    {
+        if (!command.hasSecondWord()) {
+            out.println("Take what?");
+            return;
+        }
+        String itemName = command.getSecondWord();
+        Room currentRoom = player.getCurrentRoom();
+        Item item = currentRoom.findItem(itemName);
+        if (item == null) {
+            out.println("There is no " + itemName + " here.");
+            return;
+        }
+        if (!item.canBePickedUp()) {
+            out.println("You cannot pick up the " + item.getName() + ".");
+            return;
+        }
+        if (!player.canCarry(item)) {
+            out.println("The " + item.getName() + " is too heavy! You can carry at most "
+                    + player.getMaxWeight() + " units, and your current load is "
+                    + player.getTotalWeight() + ".");
+            return;
+        }
+        // 从房间移除物品并放入玩家背包
+        currentRoom.removeItem(item.getName());
+        player.pickUp(item);
+        out.println("You take the " + item.getName() + " (weight: " + item.getWeight()
+                + "). Current load: " + player.getTotalWeight() + "/" + player.getMaxWeight() + ".");
+    }
+
+    /**
+     * 执行drop指令，将玩家携带的指定物品或全部物品丢到当前房间。
+     *
+     * @param command drop 命令对象，第二个单词为物品名称或 {@code all}
+     */
+    void dropItem(Command command)
+    {
+        if (!command.hasSecondWord()) {
+            out.println("Drop what?");
+            return;
+        }
+        String itemName = command.getSecondWord();
+        Room currentRoom = player.getCurrentRoom();
+
+        // drop all：一次性丢弃背包中的全部物品
+        if ("all".equalsIgnoreCase(itemName)) {
+            List<Item> dropped = player.dropAll();
+            if (dropped.isEmpty()) {
+                out.println("You are not carrying anything.");
+                return;
+            }
+            StringBuilder names = new StringBuilder();
+            for (Item item : dropped) {
+                currentRoom.addItem(item);
+                if (names.length() > 0) {
+                    names.append(", ");
+                }
+                names.append(item.getName());
+            }
+            out.println("You drop all your items: " + names + ".");
+            return;
+        }
+
+        // drop <item>：丢弃指定名称的物品
+        Item item = player.removeItem(itemName);
+        if (item == null) {
+            out.println("You are not carrying the " + itemName + ".");
+            return;
+        }
+        currentRoom.addItem(item);
+        out.println("You drop the " + item.getName() + ".");
+    }
+
+    /**
+     * 执行items指令，输出当前房间内所有物品及总重量，以及玩家随身物品及总重量。
+     */
+    void showItems()
+    {
+        Room currentRoom = player.getCurrentRoom();
+
+        out.println("Items in the room:");
+        if (currentRoom.getItems().isEmpty()) {
+            out.println("  none");
+        } else {
+            for (Item item : currentRoom.getItems()) {
+                out.println("  - " + item.getDetail());
+            }
+        }
+        out.println("Total room weight: " + currentRoom.getTotalWeight());
+
+        out.println("Items you are carrying:");
+        if (player.getInventory().isEmpty()) {
+            out.println("  none");
+        } else {
+            for (Item item : player.getInventory()) {
+                out.println("  - " + item.getDetail());
+            }
+        }
+        out.println("Total carried weight: " + player.getTotalWeight() + " / " + player.getMaxWeight());
+    }
+
+    /**
+     * 执行eat指令，吃掉玩家携带的魔法饼干以增加负重上限。
+     *
+     * @param command eat 命令对象，第二个单词应为 {@code cookie}
+     */
+    void eat(Command command)
+    {
+        if (!command.hasSecondWord()) {
+            out.println("Eat what?");
+            return;
+        }
+        if (!"cookie".equalsIgnoreCase(command.getSecondWord())) {
+            out.println("You can only eat a magic cookie.");
+            return;
+        }
+        Item cookie = player.findItem("cookie");
+        if (cookie == null) {
+            out.println("You don't have a magic cookie.");
+            return;
+        }
+        if (!cookie.isMagicCookie()) {
+            out.println("That cookie is not magical.");
+            return;
+        }
+        if (player.eatMagicCookie()) {
+            out.println("You eat the magic cookie! Your carrying capacity increases to "
+                    + player.getMaxWeight() + ".");
+        }
     }
 
     /**
