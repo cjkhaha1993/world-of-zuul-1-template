@@ -6,10 +6,13 @@ import java.util.List;
 /**
  * 维护游戏中所有合法命令字的集合。
  *
- * <p>该类集中保存命令字列表，并提供两个职责：判断某个单词是否为合法命令字，
- * 以及输出全部命令字用于 {@code help} 命令的帮助信息。命令字不再写死在静态数组中，
+ * <p>该类集中保存命令字列表，并负责判断某个单词是否为合法命令字，以及生成
+ * 供 {@code help} 命令展示的命令列表文本。命令字不再写死在静态数组中，
  * 而是由 {@link Game} 在注册命令处理器时调用 {@link #addCommand(String)} 动态添加，
  * 从而保证“命令字列表”和“命令处理器注册表”始终一致。</p>
+ *
+ * <p>本类只负责生成文本，不直接向某个输出流打印，具体输出由 {@link Game} 控制，
+ * 以降低界面输出方式与命令定义之间的耦合。</p>
  */
 public class CommandWords
 {
@@ -49,14 +52,18 @@ public class CommandWords
     }
 
     /**
-     * 将所有合法命令字输出到标准输出，供 {@code help} 命令显示。
+     * 生成所有合法命令字的文本列表，每个命令字后跟两个空格。
+     *
+     * <p>返回的字符串不包含末尾换行符，由调用方决定如何打印。</p>
+     *
+     * @return 所有合法命令字组成的字符串
      */
-    public void showAll()
+    public String getCommandString()
     {
-        // 以两个空格分隔命令字，保持与原有帮助信息一致的格式
-        for(String command: validCommands) {
-            System.out.print(command + "  ");
+        StringBuilder builder = new StringBuilder();
+        for (String command : validCommands) {
+            builder.append(command).append("  ");
         }
-        System.out.println();
+        return builder.toString();
     }
 }

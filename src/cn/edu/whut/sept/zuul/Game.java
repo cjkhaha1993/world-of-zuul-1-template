@@ -13,13 +13,18 @@
  */
 package cn.edu.whut.sept.zuul;
 
+import java.io.InputStream;
+import java.io.PrintStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class Game
 {
     /** 输入解析器，负责读取用户输入并生成命令对象. */
-    private Parser parser;
+    private final Parser parser;
+
+    /** 游戏信息输出流；默认是标准输出，测试时可注入其他打印流. */
+    private final PrintStream out;
 
     /** 玩家当前所在的房间，也是游戏状态的核心数据之一. */
     private Room currentRoom;
@@ -28,15 +33,24 @@ public class Game
     private final Map<String, CommandHandler> commandHandlers = new LinkedHashMap<>();
 
     /**
-     * 创建游戏并初始化内部数据和解析器.
-     *
-     * <p>构造过程依次完成：构建房间地图、创建输入解析器、注册命令处理器。
-     * 游戏状态准备完毕后，由外部调用 {@link #play()} 启动主循环。</p>
+     * 创建游戏并初始化内部数据和解析器，使用标准输入输出与玩家交互。
      */
     public Game()
     {
+        this(System.in, System.out);
+    }
+
+    /**
+     * 使用指定的输入流和输出流创建游戏，便于单元测试自动驱动游戏。
+     *
+     * @param input 用户命令输入流
+     * @param out 游戏信息输出流
+     */
+    Game(InputStream input, PrintStream out)
+    {
+        this.out = out;
         createRooms();
-        parser = new Parser();
+        parser = new Parser(input, out);
         createCommandHandlers();
     }
 
@@ -122,7 +136,7 @@ public class Game
             Command command = parser.getCommand();
             finished = processCommand(command);
         }
-        System.out.println("Thank you for playing.  Good bye.");
+        out.println("Thank you for playing.  Good bye.");
     }
 
     /**
@@ -132,13 +146,13 @@ public class Game
      */
     private void printWelcome()
     {
-        System.out.println();
-        System.out.println("Welcome to the World of Zuul!");
-        System.out.println("World of Zuul is a new, incredibly boring adventure game.");
-        System.out.println("Type 'help' if you need help.");
-        System.out.println();
+        out.println();
+        out.println("Welcome to the World of Zuul!");
+        out.println("World of Zuul is a new, incredibly boring adventure game.");
+        out.println("Type 'help' if you need help.");
+        out.println();
         // 输出初始房间描述及出口信息
-        System.out.println(currentRoom.getLongDescription());
+        out.println(currentRoom.getLongDescription());
     }
 
     /**
@@ -151,11 +165,11 @@ public class Game
      * @param command 待处理的游戏指令，由解析器从用户输入内容生成.
      * @return 如果执行的是游戏结束指令，则返回true，否则返回false.
      */
-    private boolean processCommand(Command command)
+    boolean processCommand(Command command)
     {
         // 命令字为 null 表示解析器未能识别该命令
         if(command.isUnknown()) {
-            System.out.println("I don't know what you mean...");
+            out.println("I don't know what you mean...");
             return false;
         }
 
@@ -163,7 +177,7 @@ public class Game
         // 根据命令字查找已注册的处理器；理论上已知命令字都应已注册
         CommandHandler handler = commandHandlers.get(commandWord);
         if (handler == null) {
-            System.out.println("I don't know what you mean...");
+            out.println("I don't know what you mean...");
             return false;
         }
         // 将命令交给对应处理器执行，由处理器返回是否结束游戏
@@ -178,12 +192,12 @@ public class Game
      */
     void printHelp()
     {
-        System.out.println("You are lost. You are alone. You wander");
-        System.out.println("around at the university.");
-        System.out.println();
-        System.out.println("Your command words are:");
-        // 命令列表由解析器委托 CommandWords 统一输出，避免帮助文本与合法命令表脱节
-        parser.showCommands();
+        out.println("You are lost. You are alone. You wander");
+        out.println("around at the university.");
+        out.println();
+        out.println("Your command words are:");
+        // 命令列表由解析器委托 CommandWords 生成，避免帮助文本与合法命令表脱节
+        out.println(parser.getCommandList());
     }
 
     /**
@@ -197,7 +211,7 @@ public class Game
         // 缺少第二个单词时无法确定移动方向
         if(!command.hasSecondWord()) {
             // if there is no second word, we don't know where to go...
-            System.out.println("Go where?");
+            out.println("Go where?");
             return;
         }
 
@@ -208,12 +222,12 @@ public class Game
         Room nextRoom = currentRoom.getExit(direction);
 
         if (nextRoom == null) {
-            System.out.println("There is no door!");
+            out.println("There is no door!");
         }
         else {
             // 移动成功：更新当前位置并输出新房间的描述
             currentRoom = nextRoom;
-            System.out.println(currentRoom.getLongDescription());
+            out.println(currentRoom.getLongDescription());
         }
     }
 
@@ -227,7 +241,7 @@ public class Game
     {
         if(command.hasSecondWord()) {
             // quit 后带有多余参数时视为无效指令，不退出游戏
-            System.out.println("Quit what?");
+            out.println("Quit what?");
             return false;
         }
         else {
