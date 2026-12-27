@@ -15,6 +15,8 @@ package cn.edu.whut.sept.zuul;
 
 import java.io.InputStream;
 import java.io.PrintStream;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -28,6 +30,9 @@ public class Game
 
     /** 玩家当前所在的房间，也是游戏状态的核心数据之一. */
     private Room currentRoom;
+
+    /** 玩家走过的房间历史栈，栈顶为上一个所在房间，供 back 命令逐层回退. */
+    private final Deque<Room> roomHistory = new ArrayDeque<>();
 
     /** 命令字到命令处理器的映射表，使用 LinkedHashMap 保持帮助信息的命令顺序. */
     private final Map<String, CommandHandler> commandHandlers = new LinkedHashMap<>();
@@ -110,6 +115,7 @@ public class Game
         registerCommand("quit", new QuitCommand());
         registerCommand("help", new HelpCommand());
         registerCommand("look", new LookCommand());
+        registerCommand("back", new BackCommand());
     }
 
     /**
@@ -239,10 +245,34 @@ public class Game
             out.println("There is no door!");
         }
         else {
-            // 移动成功：更新当前位置并输出新房间的描述
+            // 移动成功：把移动前的房间压入历史栈，再更新当前位置并输出新房间描述
+            roomHistory.push(currentRoom);
             currentRoom = nextRoom;
             out.println(currentRoom.getLongDescription());
         }
+    }
+
+    /**
+     * 执行back指令，将玩家带回上一个到过的房间。
+     *
+     * <p>每次成功移动都会把出发房间压入历史栈，因此重复执行 back 可以逐层
+     * 回退到之前的房间；当历史栈为空（已在起点且没有更早记录）时给出提示。</p>
+     *
+     * @param command back 命令对象，不允许携带第二个单词
+     */
+    void goBack(Command command)
+    {
+        if (command.hasSecondWord()) {
+            out.println("Back what?");
+            return;
+        }
+        if (roomHistory.isEmpty()) {
+            out.println("You are at the start of your journey. You cannot go back.");
+            return;
+        }
+        // 弹出上一个房间并恢复为该房间
+        currentRoom = roomHistory.pop();
+        out.println(currentRoom.getLongDescription());
     }
 
     /**
