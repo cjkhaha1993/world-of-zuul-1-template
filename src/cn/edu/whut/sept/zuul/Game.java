@@ -85,12 +85,13 @@ public class Game
     /**
      * 创建所有房间对象并连接其出口用以构建迷宫，创建玩家对象并随机放置魔法饼干.
      *
-     * <p>地图包含 5 个房间：outside（起点）、theater、pub、lab、office。
-     * 各房间之间通过对称的出口连接，保证玩家可以沿原路返回。</p>
+     * <p>地图包含 6 个房间：outside（起点）、theater、pub、lab、office 以及
+     * 传送房间 chamber。各普通房间之间通过对称的出口连接，保证玩家可以沿原路返回；
+     * 玩家从 office 向东进入 chamber 后会被随机传送到另一个普通房间。</p>
      */
     private void createRooms()
     {
-        Room outside, theater, pub, lab, office;
+        Room outside, theater, pub, lab, office, chamber;
 
         // create the rooms
         outside = new Room("outside the main entrance of the university");
@@ -98,12 +99,14 @@ public class Game
         pub = new Room("in the campus pub");
         lab = new Room("in a computing lab");
         office = new Room("in the computing admin office");
+        chamber = new Room("in a mysterious teleport chamber");
 
         rooms.add(outside);
         rooms.add(theater);
         rooms.add(pub);
         rooms.add(lab);
         rooms.add(office);
+        rooms.add(chamber);
 
         // initialise room exits
         // 起点 outside 分别向东、南、西连接 theater、lab、pub
@@ -121,8 +124,13 @@ public class Game
         lab.setExit("north", outside);
         lab.setExit("east", office);
 
-        // office 只有向西的出口回到 lab
+        // office 向西回到 lab，向东通往传送房间 chamber
         office.setExit("west", lab);
+        office.setExit("east", chamber);
+
+        // chamber 是传送房间，与 office 之间留有出口用于进入；进入后会被随机传送
+        chamber.setExit("west", office);
+        chamber.setTransport(true);
 
         // 向房间中放置物品：不同房间可以放置任意数量的物品
         outside.addItem(new Item("book", "an old, dusty book bound in grey leather", 3));
@@ -138,14 +146,21 @@ public class Game
     }
 
     /**
-     * 在随机选定的房间中放置一块魔法饼干。
+     * 在随机选定的普通房间（非传送房间）中放置一块魔法饼干。
      */
     private void placeMagicCookie()
     {
-        if (rooms.isEmpty()) {
+        List<Room> candidates = new ArrayList<>();
+        for (Room room : rooms) {
+            // 传送房间不放置魔法饼干，避免玩家无法停留拾取
+            if (!room.isTransport()) {
+                candidates.add(room);
+            }
+        }
+        if (candidates.isEmpty()) {
             return;
         }
-        Room target = rooms.get(random.nextInt(rooms.size()));
+        Room target = candidates.get(random.nextInt(candidates.size()));
         target.addItem(new Item("cookie",
                 "a magic cookie that looks delicious and increases your carrying capacity",
                 1, true, true));
@@ -457,11 +472,43 @@ public class Game
             out.println("There is no door!");
         }
         else {
-            // 移动成功：把移动前的房间压入历史栈，再更新玩家位置并输出新房间描述
+            // 移动成功：把移动前的房间压入历史栈，再更新玩家位置
             roomHistory.push(currentRoom);
             player.moveTo(nextRoom);
+
+            // 如果进入的是传送房间，则随机传送到另一个房间（不会停留在传送房间）
+            if (nextRoom.isTransport()) {
+                teleportPlayer(currentRoom, nextRoom);
+            }
             out.println(player.getCurrentRoom().getLongDescription());
         }
+    }
+
+    /**
+     * 将玩家从传送房间随机传送到另一个普通房间。
+     *
+     * <p>候选目的地排除传送房间本身以及进入传送房间前的出发房间，
+     * 从而保证传送后位置确实发生变化且不会再次触发传送。出发房间已经
+     * 由 {@link #goRoom(Command)} 压入历史栈，因此传送后执行 {@code back}
+     * 可以回到传送前的房间。</p>
+     *
+     * @param departure 进入传送房间前所在的房间
+     * @param transportRoom 玩家刚刚进入的传送房间
+     */
+    private void teleportPlayer(Room departure, Room transportRoom)
+    {
+        List<Room> candidates = new ArrayList<>();
+        for (Room room : rooms) {
+            if (room != transportRoom && room != departure) {
+                candidates.add(room);
+            }
+        }
+        if (candidates.isEmpty()) {
+            return;
+        }
+        Room destination = candidates.get(random.nextInt(candidates.size()));
+        out.println("The teleport chamber hums with energy... you are teleported away!");
+        player.moveTo(destination);
     }
 
     /**

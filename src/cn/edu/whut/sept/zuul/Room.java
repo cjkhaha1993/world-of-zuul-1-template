@@ -10,6 +10,7 @@ import java.util.Set;
  *
  * <p>每个房间保存一段简短的文字描述、若干按方向命名的出口，以及任意数量的物品。
  * 房间之间通过方向建立连接，玩家使用 {@code go} 命令即可沿出口移动。
+ * 房间还可以被标记为“传送房间”：玩家进入该类房间后会被随机传送到另一个房间。
  * 房间负责生成自身的完整描述，包括出口和物品信息，从而避免主控类直接拼装房间细节。</p>
  */
 public class Room
@@ -22,6 +23,9 @@ public class Room
 
     /** 房间内存放的物品列表，允许存放任意数量的物品. */
     private final List<Item> items = new ArrayList<>();
+
+    /** 该房间是否为传送房间：玩家进入后会被随机传送到另一个房间. */
+    private boolean transport;
 
     /**
      * 创建房间对象。
@@ -43,6 +47,26 @@ public class Room
     public void setExit(String direction, Room neighbor)
     {
         exits.put(direction, neighbor);
+    }
+
+    /**
+     * 设置该房间是否为传送房间。
+     *
+     * @param transport {@code true} 表示玩家进入后会被随机传送，{@code false} 表示普通房间
+     */
+    public void setTransport(boolean transport)
+    {
+        this.transport = transport;
+    }
+
+    /**
+     * 判断该房间是否为传送房间。
+     *
+     * @return 是传送房间返回 {@code true}，否则返回 {@code false}
+     */
+    public boolean isTransport()
+    {
+        return transport;
     }
 
     /**
