@@ -28,6 +28,16 @@ public class Parser
     }
 
     /**
+     * 向解析器登记一个新的合法命令字，使解析器能够识别该命令。
+     *
+     * @param commandWord 合法命令字
+     */
+    public void addCommandWord(String commandWord)
+    {
+        commands.addCommand(commandWord);
+    }
+
+    /**
      * 读取并解析用户输入的一条命令。
      *
      * <p>方法先输出提示符 {@code "> "}，再读取一行输入并拆分为最多两个单词。

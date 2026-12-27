@@ -13,6 +13,9 @@
  */
 package cn.edu.whut.sept.zuul;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 public class Game
 {
     /** 输入解析器，负责读取用户输入并生成命令对象. */
@@ -21,16 +24,20 @@ public class Game
     /** 玩家当前所在的房间，也是游戏状态的核心数据之一. */
     private Room currentRoom;
 
+    /** 命令字到命令处理器的映射表，使用 LinkedHashMap 保持帮助信息的命令顺序. */
+    private final Map<String, CommandHandler> commandHandlers = new LinkedHashMap<>();
+
     /**
      * 创建游戏并初始化内部数据和解析器.
      *
-     * <p>构造过程依次完成：构建房间地图、创建输入解析器。游戏状态准备完毕后，
-     * 由外部调用 {@link #play()} 启动主循环。</p>
+     * <p>构造过程依次完成：构建房间地图、创建输入解析器、注册命令处理器。
+     * 游戏状态准备完毕后，由外部调用 {@link #play()} 启动主循环。</p>
      */
     public Game()
     {
         createRooms();
         parser = new Parser();
+        createCommandHandlers();
     }
 
     /**
@@ -73,6 +80,31 @@ public class Game
     }
 
     /**
+     * 注册游戏支持的所有命令处理器.
+     *
+     * <p>每个命令由“命令字 + 处理器对象”组成。注册操作同时更新处理器映射表
+     * 与解析器的合法命令字列表，因此帮助信息不会遗漏新命令。</p>
+     */
+    private void createCommandHandlers()
+    {
+        registerCommand("go", new GoCommand());
+        registerCommand("quit", new QuitCommand());
+        registerCommand("help", new HelpCommand());
+    }
+
+    /**
+     * 注册单个命令及其处理器.
+     *
+     * @param commandWord 命令字
+     * @param handler 负责执行该命令的处理器
+     */
+    private void registerCommand(String commandWord, CommandHandler handler)
+    {
+        commandHandlers.put(commandWord, handler);
+        parser.addCommandWord(commandWord);
+    }
+
+    /**
      *  游戏主控循环，直到用户输入退出命令后结束整个程序.
      *
      * <p>启动时先打印欢迎信息和初始房间描述，随后循环执行：
@@ -112,16 +144,15 @@ public class Game
     /**
      * 执行用户输入的游戏指令.
      *
-     * <p>当前实现通过一系列 {@code if-else} 分支按命令字分派到不同处理方法；
-     * 若命令对象本身无法识别，则直接输出提示并返回 {@code false}。</p>
+     * <p>若命令对象本身无法识别，则直接输出提示并返回 {@code false}；
+     * 否则从命令处理器映射表中查出命令字对应的 {@link CommandHandler}
+     * 并委托其执行。新增命令只需注册新的处理器，无需修改本方法。</p>
      *
      * @param command 待处理的游戏指令，由解析器从用户输入内容生成.
      * @return 如果执行的是游戏结束指令，则返回true，否则返回false.
      */
     private boolean processCommand(Command command)
     {
-        boolean wantToQuit = false;
-
         // 命令字为 null 表示解析器未能识别该命令
         if(command.isUnknown()) {
             System.out.println("I don't know what you mean...");
@@ -129,18 +160,14 @@ public class Game
         }
 
         String commandWord = command.getCommandWord();
-        // 按命令字分派到对应的命令处理方法
-        if (commandWord.equals("help")) {
-            printHelp();
+        // 根据命令字查找已注册的处理器；理论上已知命令字都应已注册
+        CommandHandler handler = commandHandlers.get(commandWord);
+        if (handler == null) {
+            System.out.println("I don't know what you mean...");
+            return false;
         }
-        else if (commandWord.equals("go")) {
-            goRoom(command);
-        }
-        else if (commandWord.equals("quit")) {
-            wantToQuit = quit(command);
-        }
-        // else command not recognised.
-        return wantToQuit;
+        // 将命令交给对应处理器执行，由处理器返回是否结束游戏
+        return handler.execute(this, command);
     }
 
     // implementations of user commands:
@@ -149,7 +176,7 @@ public class Game
      * 执行help指令，在终端打印游戏帮助信息.
      * 此处会输出游戏中用户可以输入的命令列表
      */
-    private void printHelp()
+    void printHelp()
     {
         System.out.println("You are lost. You are alone. You wander");
         System.out.println("around at the university.");
@@ -165,7 +192,7 @@ public class Game
      *
      * @param command go 命令对象，其第二个单词应为要前往的方向
      */
-    private void goRoom(Command command)
+    void goRoom(Command command)
     {
         // 缺少第二个单词时无法确定移动方向
         if(!command.hasSecondWord()) {
@@ -196,7 +223,7 @@ public class Game
      * @param command quit 命令对象
      * @return 如果游戏需要退出则返回true，否则返回false.
      */
-    private boolean quit(Command command)
+    boolean quit(Command command)
     {
         if(command.hasSecondWord()) {
             // quit 后带有多余参数时视为无效指令，不退出游戏
